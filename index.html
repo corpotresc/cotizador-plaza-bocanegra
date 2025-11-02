@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cotizador Plaza Boca Negra</title>
+    
+    <!-- 1. Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. jsPDF (para crear PDF) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <!-- 3. jsPDF-AutoTable (para tablas en PDF) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        /* Estilos personalizados */
+        body {
+            font-family: "Inter", sans-serif;
+        }
+
+        /* Estilos para los "pills" de estatus */
+        .pill { @apply inline-block px-3 py-1 text-sm font-medium rounded-full; }
+        .pill-disponible { @apply bg-green-100 text-green-800; }
+        .pill-no-disponible { @apply bg-red-100 text-red-800; }
+        .pill-desarrollador { @apply bg-yellow-100 text-yellow-800; }
+
+        /* Clases base para inputs y botones */
+        .form-input {
+            @apply w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm 
+                   focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent;
+        }
+        .form-select {
+            @apply w-full px-3 py-2 pr-8 border border-gray-300 rounded-md shadow-sm bg-white
+                   focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent;
+        }
+        .btn {
+            @apply px-4 py-2 font-medium text-white rounded-md shadow-sm transition-colors duration-150;
+        }
+        .btn-primary {
+            @apply bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2;
+        }
+        .btn-success {
+            @apply bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2;
+        }
+        .btn-danger {
+            @apply bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2;
+        }
+        .btn-disabled {
+            @apply bg-gray-300 cursor-not-allowed;
+        }
+        
+        [hidden] {
+            display: none !important;
+        }
+
+        /* Estilo para tablas de pagos editables */
+        .editable-payment-table {
+            @apply min-w-full text-sm;
+        }
+        .editable-payment-table thead {
+            @apply bg-gray-50;
+        }
+        .editable-payment-table th, .editable-payment-table td {
+            @apply px-2 py-1 align-top;
+        }
+        .editable-payment-table th {
+            @apply text-left font-medium text-gray-500;
+        }
+        .editable-payment-table td:first-child {
+            @apply pt-2;
+        }
+        .editable-payment-table input {
+            @apply form-input text-sm p-1;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+        <header class="mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Cotizador Plaza Boca Negra</h1>
+        </header>
+
+        <!-- Contenedor de mensajes globales -->
+        <div id="message-container" class="mb-4"></div>
+
+        <!-- SECCIÓN 1: DATOS Y SELECCIÓN DE LOCAL -->
+        <section id="data-loader-section" class="p-6 bg-white rounded-lg shadow-md mb-6">
+            <h2 class="text-2xl font-semibold mb-4">1. Datos de la Cotización</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                <div>
+                    <label for="asesor-name" class="block text-sm font-medium text-gray-700">Nombre del Asesor</label>
+                    <input type="text" id="asesor-name" class="form-input mt-1" placeholder="Ej: Juan Pérez">
+                </div>
+                <div>
+                    <label for="client-name" class="block text-sm font-medium text-gray-700">Nombre del Cliente</label>
+                    <input type="text" id="client-name" class="form-input mt-1" placeholder="Ej: Ana García">
+                </div>
+                <div>
+                    <label for="quote-date" class="block text-sm font-medium text-gray-700">Fecha de Cotización</label>
+                    <input type="text" id="quote-date" class="form-input mt-1" placeholder="dd/mm/aaaa">
+                </div>
+            </div>
+
+            <h2 class="text-2xl font-semibold mb-4 mt-6">2. Seleccionar Local</h2>
+            
+            <!-- NUEVO: Filtros Avanzados -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4 p-4 bg-gray-50 rounded-md border">
+                <div>
+                    <label for="filter-status" class="block text-sm font-medium text-gray-700">Estado</label>
+                    <select id="filter-status" class="form-select mt-1">
+                        <option value="todos">Todos</option>
+                        <option value="disponible" selected>Solo Disponibles</option>
+                        <option value="no disponible">No Disponibles</option>
+                        <option value="por parte del desarrollador">Del Desarrollador</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filter-level" class="block text-sm font-medium text-gray-700">Nivel</label>
+                    <select id="filter-level" class="form-select mt-1">
+                        <option value="todos">Todos</option>
+                        <!-- Opciones se llenarán dinámicamente -->
+                    </select>
+                </div>
+                <div>
+                    <label for="filter-location" class="block text-sm font-medium text-gray-700">Ubicación</label>
+                    <select id="filter-location" class="form-select mt-1">
+                        <option value="todos">Todas</option>
+                        <!-- Opciones se llenarán dinámicamente -->
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Rango de m²</label>
+                    <div class="flex gap-2 mt-1">
+                        <input type="number" id="filter-m2-min" class="form-input" placeholder="Min" min="0">
+                        <input type="number" id="filter-m2-max" class="form-input" placeholder="Max" min="0">
+                    </div>
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-sm font-medium text-gray-700">Rango de Precio</label>
+                    <div class="flex gap-2 mt-1">
+                        <input type="number" id="filter-price-min" class="form-input" placeholder="Min $" min="0">
+                        <input type="number" id="filter-price-max" class="form-input" placeholder="Max $" min="0">
+                    </div>
+                </div>
+            </div>
+            <!-- FIN DE NUEVOS FILTROS -->
+
+            <div class="flex flex-col md:flex-row md:items-end gap-4">
+                <div class="flex-grow">
+                    <label for="local-search-input" class="block text-sm font-medium text-gray-700">Buscar por Número de Local</label>
+                    <input type="text" id="local-search-input" class="form-input mt-1" placeholder="Escriba el número del local (ej: 103)" list="local-list">
+                    <datalist id="local-list">
+                        <!-- Opciones se llenarán dinámicamente -->
+                    </datalist>
+                </div>
+                <!-- ELIMINADO
+                <div class="flex-shrink-0">
+                    <input type="checkbox" id="filter-disponibles" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" checked>
+                    <label for="filter-disponibles" class="ml-2 text-sm text-gray-700">Mostrar solo disponibles</label>
+                </div>
+                -->
+                <div class="flex-shrink-0">
+                    <button id="select-local-btn" class="btn btn-primary w-full md:w-auto">Cotizar Local</button>
+                </div>
+            </div>
+            <div id="local-select-message" class="mt-2 text-sm"></div>
+        </section>
+
+
+        <!-- SECCIÓN 2: COTIZACIÓN -->
+        <section id="quote-section" class="p-6 bg-white rounded-lg shadow-md mb-6" hidden>
+            <h2 class="text-2xl font-semibold mb-4">3. Configurar Cotización</h2>
+
+            <!-- Detalles del Local Seleccionado -->
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+                <h3 class="text-lg font-semibold text-blue-800 mb-2">Local Seleccionado</h3>
+                <div id="quote-local-details" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
+                    <!-- Detalles se llenarán dinámicamente -->
+                </div>
+            </div>
+
+            <!-- Formulario de Cotización -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+                
+                <!-- Columna Izquierda: Configuración de Pagos -->
+                <div class="space-y-6">
+                    <div>
+                        <label for="descuento-pct" class="block text-sm font-medium text-gray-700">Descuento Aplicado (%)</label>
+                        <input type="number" id="descuento-pct" class="form-input mt-1" min="0" max="100" value="0">
+                    </div>
+
+                    <div>
+                        <span class="block text-sm font-medium text-gray-700">Precio Neto (con descuento)</span>
+                        <span id="precio-neto" class="block text-2xl font-bold text-green-700 mt-1">$0.00</span>
+                    </div>
+
+                    <!-- Enganche -->
+                    <div class="border-t pt-4 space-y-4">
+                        <h4 class="text-lg font-medium text-gray-800">A. Enganche</h4>
+                        <div>
+                            <label for="enganche-pct" class="block text-sm font-medium text-gray-700">Porcentaje de Enganche</label>
+                            <select id="enganche-pct" class="form-select mt-1">
+                                <option value="10">10%</option>
+                                <option value="20">20%</option>
+                                <option value="30">30%</option>
+                                <option value="40">40%</option>
+                                <option value="50">50%</option>
+                                <option value="60">60%</option>
+                                <option value="70">70%</option>
+                                <option value="80">80%</option>
+                                <option value="90">90%</option>
+                                <option value="100">100% (Pago de Contado)</option>
+                            </select>
+                        </div>
+                        <div class="relative flex items-start">
+                            <input id="enganche-diferido-check" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <label for="enganche-diferido-check" class="ml-3 text-sm font-medium text-gray-700">Diferir enganche</label>
+                        </div>
+                        <div id="enganche-diferido-options" class="pl-4 border-l-4 border-gray-200 space-y-4" hidden>
+                            <div>
+                                <label for="enganche-parcialidades-count" class="block text-sm font-medium text-gray-700">Parcialidades de Enganche</label>
+                                <select id="enganche-parcialidades-count" class="form-select mt-1">
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5">5</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10</option>
+                                </select>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="editable-payment-table">
+                                    <thead><tr><th>Parcialidad</th><th>Fecha</th><th>Monto</th></tr></thead>
+                                    <tbody id="enganche-parcialidades-table-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Resto -->
+                    <div class="border-t pt-4 space-y-4">
+                        <h4 class="text-lg font-medium text-gray-800">B. Resto a Pagar</h4>
+                        <div>
+                            <label for="mensualidades-count" class="block text-sm font-medium text-gray-700">Pagar en Mensualidades</label>
+                            <select id="mensualidades-count" class="form-select mt-1">
+                                <option value="0">0 (Pago único a contraentrega)</option>
+                                <option value="3">3 Meses</option>
+                                <option value="6">6 Meses</option>
+                                <option value="9">9 Meses</option>
+                                <option value="12">12 Meses</option>
+                                <option value="24">24 Meses</option>
+                            </select>
+                        </div>
+                        <div class="relative flex items-start">
+                            <input id="contraentrega-check" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                            <label for="contraentrega-check" class="ml-3 text-sm font-medium text-gray-700">Definir pago a contraentrega</label>
+                        </div>
+                        <div id="contraentrega-options" class="pl-4 border-l-4 border-gray-200" hidden>
+                             <label for="contraentrega-monto" class="block text-sm font-medium text-gray-700">Monto a Contraentrega</label>
+                             <input type="number" id="contraentrega-monto" class="form-input mt-1" min="0" value="0" placeholder="0.00">
+                             <label for="contraentrega-fecha" class="block text-sm font-medium text-gray-700 mt-2">Fecha Contraentrega</label>
+                             <input type="text" id="contraentrega-fecha" class="form-input mt-1" placeholder="dd/mm/aaaa">
+                        </div>
+                         <div id="mensualidades-options" class="pl-4 border-l-4 border-gray-200" hidden>
+                            <p class="text-sm font-medium text-gray-700">Desglose de Mensualidades</p>
+                            <div class="overflow-x-auto">
+                                <table class="editable-payment-table">
+                                    <thead><tr><th>Mensualidad</th><th>Fecha</th><th>Monto</th></tr></thead>
+                                    <tbody id="mensualidades-table-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: Resumen Dinámico -->
+                <div class="space-y-4">
+                    <div class="bg-gray-50 p-4 rounded-lg border sticky top-4">
+                        <h3 class="text-lg font-semibold mb-3">Resumen de Pagos</h3>
+                        <div id="quote-summary" class="space-y-2 text-sm">
+                            <p class="text-gray-500">Seleccione un local para ver el resumen.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Acciones -->
+            <div class="flex flex-wrap gap-4 mt-8 pt-6 border-t">
+                <button id="descargar-pdf" class="btn btn-success">Descargar Cotización (PDF)</button>
+                <button id="reiniciar-cotizacion" class="btn btn-danger">Nueva Cotización</button>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- INVENTARIO EMBEBIDO ---
+            // Datos procesados desde el input del usuario (117 locales)
+            
+            /**
+             * Helper para limpiar el precio
+             * @param {string} priceStr - Ej: "$3,063,760.00"
+             * @returns {number} - Ej: 3063760
+             */
+            const parsePrice = (priceStr) => {
+                return parseFloat(String(priceStr).replace(/[^0-9.]/g, '')) || 0;
+            };
+
+            /**
+             * Helper para normalizar el nivel
+             * @param {string} levelStr - Ej: "1", "2", "3"
+             * @returns {string} - Ej: "Planta Baja", "Planta Alta"
+             */
+            const parseLevel = (levelStr) => {
+                const level = String(levelStr);
+                if (level === '1') return 'Planta Baja';
+                if (level === '2') return 'Planta Alta';
+                if (level === '3') return 'Nivel 3'; // Asumiendo Nivel 3 por los datos
+                return level; // Fallback
+            };
+
+            /**
+             * Helper para normalizar el estatus
+             * @param {string} statusStr - Ej: "NO DISPONIBLE", "DESARROILLADOR"
+             * @returns {string} - Ej: "no disponible", "por parte del desarrollador"
+             */
+            const parseStatus = (statusStr) => {
+                const s = String(statusStr).toLowerCase().trim();
+                if (s.includes('disponible')) return 'disponible';
+                if (s.includes('desarro') || s.includes('desarrollador')) return 'por parte del desarrollador';
+                // "vendido", "no disponible", etc.
+                return 'no disponible'; 
+            };
+
+
+            const EMBEDDED_INVENTORY = [
+                { numero_local: '1', precio_lista: parsePrice("$3,063,760.00"), m2: 77.67, nivel: parseLevel('1'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '2', precio_lista: parsePrice("$2,852,640.00"), m2: 73.9, nivel: parseLevel('1'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '3', precio_lista: parsePrice("$3,674,720.00"), m2: 93.12, nivel: parseLevel('1'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '4', precio_lista: parsePrice("$3,463,600.00"), m2: 89.35, nivel: parseLevel('1'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '5', precio_lista: parsePrice("$3,538,640.00"), m2: 93.19, nivel: parseLevel('1'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '6', precio_lista: parsePrice("$3,287,760.00"), m2: 88.71, nivel: parseLevel('1'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '7', precio_lista: parsePrice("$1,824,000.00"), m2: 68, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '8', precio_lista: parsePrice("$1,824,000.00"), m2: 68, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '9', precio_lista: parsePrice("$1,824,000.00"), m2: 68, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '10', precio_lista: parsePrice("$1,824,000.00"), m2: 68, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '11', precio_lista: parsePrice("$1,824,000.00"), m2: 68, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '12', precio_lista: parsePrice("$1,824,000.00"), m2: 68, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '13', precio_lista: parsePrice("$1,824,000.00"), m2: 68, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '14', precio_lista: parsePrice("$2,508,000.00"), m2: 86, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '15', precio_lista: parsePrice("$2,508,000.00"), m2: 86, nivel: parseLevel('1'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '16', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '17', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '18', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '19', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DESARROILLADOR') },
+                { numero_local: '20', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '21', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('VENDIDO') },
+                { numero_local: '22', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '23', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('VENDIDO') },
+                { numero_local: '24', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '25', precio_lista: parsePrice("$4,633,200.00"), m2: 187.2, nivel: parseLevel('1'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '26', precio_lista: parsePrice("$2,080,080.00"), m2: 89.78, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '27', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '28', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '29', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '30', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '31', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DESARROILLADOR') },
+                { numero_local: '32', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DESARROILLADOR') },
+                { numero_local: '33', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '34', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '35', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '36', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '37', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '38', precio_lista: parsePrice("$1,584,000.00"), m2: 64, nivel: parseLevel('1'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '39', precio_lista: parsePrice("$2,713,320.00"), m2: 115.37, nivel: parseLevel('1'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '40', precio_lista: parsePrice("$2,516,660.00"), m2: 54.71, nivel: parseLevel('2'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('DESARROILLADOR') },
+                { numero_local: '41', precio_lista: parsePrice("$2,343,240.00"), m2: 50.94, nivel: parseLevel('2'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('DESARROILLADOR') },
+                { numero_local: '42', precio_lista: parsePrice("$3,018,520.00"), m2: 65.62, nivel: parseLevel('2'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '43', precio_lista: parsePrice("$2,845,100.00"), m2: 61.85, nivel: parseLevel('2'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '44', precio_lista: parsePrice("$2,906,740.00"), m2: 63.19, nivel: parseLevel('2'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '45', precio_lista: parsePrice("$2,700,660.00"), m2: 58.71, nivel: parseLevel('2'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '46', precio_lista: parsePrice("$1,504,000.00"), m2: 48, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '47', precio_lista: parsePrice("$1,584,000.00"), m2: 48, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '48', precio_lista: parsePrice("$1,584,000.00"), m2: 48, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '49', precio_lista: parsePrice("$1,584,000.00"), m2: 48, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '50', precio_lista: parsePrice("$1,584,000.00"), m2: 48, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '51', precio_lista: parsePrice("$1,584,000.00"), m2: 48, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '52', precio_lista: parsePrice("$1,584,000.00"), m2: 48, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '53', precio_lista: parsePrice("$2,178,000.00"), m2: 66, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '54', precio_lista: parsePrice("$2,178,000.00"), m2: 66, nivel: parseLevel('2'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '55', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '56', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '57', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '58', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '59', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('VENDIDO') },
+                { numero_local: '60', precio_lista: parsePrice("$1,408,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '61', precio_lista: parsePrice("$1,379,400.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '62', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '63', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '64', precio_lista: parsePrice("$2,435,730.00"), m2: 73.81, nivel: parseLevel('2'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '65', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '66', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '67', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '68', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('VENDIDO') },
+                { numero_local: '69', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('VENDIDO') },
+                { numero_local: '70', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('VENDIDO') },
+                { numero_local: '71', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('VENDIDO') },
+                { numero_local: '72', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '73', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '74', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '75', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '76', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '77', precio_lista: parsePrice("$1,452,000.00"), m2: 44, nivel: parseLevel('2'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '78', precio_lista: parsePrice("$2,487,210.00"), m2: 75.37, nivel: parseLevel('2'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '79', precio_lista: parsePrice("$1,969,560.00"), m2: 54.71, nivel: parseLevel('3'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('VENDIDO') },
+                { numero_local: '80', precio_lista: parsePrice("$1,833,840.00"), m2: 50.94, nivel: parseLevel('3'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('VENDIDO') },
+                { numero_local: '81', precio_lista: parsePrice("$2,362,320.00"), m2: 65.62, nivel: parseLevel('3'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('DESARROLLADOR') },
+                { numero_local: '82', precio_lista: parsePrice("$2,226,600.00"), m2: 61.85, nivel: parseLevel('3'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('DESARROLLADOR') },
+                { numero_local: '83', precio_lista: parsePrice("$2,274,840.00"), m2: 63.19, nivel: parseLevel('3'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('DESARROLLADOR') },
+                { numero_local: '84', precio_lista: parsePrice("$2,113,560.00"), m2: 58.71, nivel: parseLevel('3'), ubicacion: 'LIBRAMIENTO', estatus: parseStatus('DESARROLLADOR') },
+                { numero_local: '85', precio_lista: parsePrice("$1,488,000.00"), m2: 48, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '86', precio_lista: parsePrice("$1,488,000.00"), m2: 48, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '87', precio_lista: parsePrice("$1,488,000.00"), m2: 48, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '88', precio_lista: parsePrice("$1,488,000.00"), m2: 48, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '89', precio_lista: parsePrice("$1,488,000.00"), m2: 48, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '90', precio_lista: parsePrice("$1,488,000.00"), m2: 48, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '91', precio_lista: parsePrice("$1,488,000.00"), m2: 48, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '92', precio_lista: parsePrice("$2,046,000.00"), m2: 66, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '93', precio_lista: parsePrice("$2,046,000.00"), m2: 66, nivel: parseLevel('3'), ubicacion: 'BOCA NEGRA', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '94', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '95', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '96', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '97', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '98', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '99', precio_lista: parsePrice("$1,295,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '100', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '101', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '102', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '103', precio_lista: parsePrice("$3,989,700.00"), m2: 128.7, nivel: parseLevel('3'), ubicacion: 'INTERIOR FRENTE', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '104', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '105', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '106', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '107', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '108', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '109', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '110', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '111', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR DERECHO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '112', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '113', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('NO DISPONIBLE') },
+                { numero_local: '114', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '115', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '116', precio_lista: parsePrice("$1,364,000.00"), m2: 44, nivel: parseLevel('3'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('DISPONIBLE') },
+                { numero_local: '117', precio_lista: parsePrice("$2,336,470.00"), m2: 75.37, nivel: parseLevel('3'), ubicacion: 'INTERIOR IZQUIERDO', estatus: parseStatus('DISPONIBLE') }
+            ];
+
+
+            // --- ESTADO GLOBAL Y REFERENCIAS AL DOM ---
+            let currentQuote = null; // Almacenará el estado de la cotización activa
+
+            const APP_STATE = {
+                // Sección 1
+                asesorNameInput: document.getElementById('asesor-name'),
+                clientNameInput: document.getElementById('client-name'),
+                quoteDateInput: document.getElementById('quote-date'),
+                messageContainer: document.getElementById('message-container'),
+                localSearchInput: document.getElementById('local-search-input'),
+                localDatalist: document.getElementById('local-list'),
+                
+                // --- MODIFICADO ---
+                // Se elimina filterDisponiblesCheck y se añaden los nuevos filtros
+                // filterDisponiblesCheck: document.getElementById('filter-disponibles'),
+                
+                // NUEVOS FILTROS
+                filterStatusSelect: document.getElementById('filter-status'),
+                filterLevelSelect: document.getElementById('filter-level'),
+                filterLocationSelect: document.getElementById('filter-location'),
+                filterM2Min: document.getElementById('filter-m2-min'),
+                filterM2Max: document.getElementById('filter-m2-max'),
+                filterPriceMin: document.getElementById('filter-price-min'),
+                filterPriceMax: document.getElementById('filter-price-max'),
+                // --- FIN MODIFICADO ---
+
+                selectLocalBtn: document.getElementById('select-local-btn'),
+                localSelectMessage: document.getElementById('local-select-message'),
+                dataLoaderSection: document.getElementById('data-loader-section'),
+
+                // Sección 2
+                quoteSection: document.getElementById('quote-section'),
+                quoteLocalDetails: document.getElementById('quote-local-details'),
+                descuentoPctInput: document.getElementById('descuento-pct'),
+                precioNetoDisplay: document.getElementById('precio-neto'),
+                
+                // Enganche
+                enganchePctSelect: document.getElementById('enganche-pct'),
+                engancheDiferidoCheck: document.getElementById('enganche-diferido-check'),
+                engancheDiferidoOptions: document.getElementById('enganche-diferido-options'),
+                engancheParcialidadesCount: document.getElementById('enganche-parcialidades-count'),
+                engancheParcialidadesTableBody: document.getElementById('enganche-parcialidades-table-body'),
+                
+                // Resto
+                mensualidadesCountSelect: document.getElementById('mensualidades-count'),
+                contraentregaCheck: document.getElementById('contraentrega-check'),
+                contraentregaOptions: document.getElementById('contraentrega-options'),
+                contraentregaMontoInput: document.getElementById('contraentrega-monto'),
+                contraentregaFechaInput: document.getElementById('contraentrega-fecha'),
+                mensualidadesOptions: document.getElementById('mensualidades-options'),
+                mensualidadesTableBody: document.getElementById('mensualidades-table-body'),
+
+                // Resumen y Acciones
+                quoteSummary: document.getElementById('quote-summary'),
+                downloadPdfBtn: document.getElementById('descargar-pdf'),
+                resetBtn: document.getElementById('reiniciar-cotizacion'),
+            };
+
+            // --- HELPERS ---
+
+            const formatCurrency = (value) => {
+                if (isNaN(value)) value = 0;
+                return new Intl.NumberFormat('es-MX', {
+                    style: 'currency',
+                    currency: 'MXN'
+                }).format(value);
+            };
+
+            const getTodayMonterrey = () => {
+                try {
+                    const today = new Date();
+                    const options = { timeZone: 'America/Monterrey', year: 'numeric', month: '2-digit', day: '2-digit' };
+                    const parts = new Intl.DateTimeFormat('en-CA', options).formatToParts(today);
+                    const dateParts = {};
+                    parts.forEach(p => dateParts[p.type] = p.value);
+                    return `${dateParts.day}/${dateParts.month}/${dateParts.year}`;
+                } catch (e) {
+                    console.warn("Timezone 'America/Monterrey' no soportada, usando fecha local.", e);
+                    const today = new Date();
+                    const d = String(today.getDate()).padStart(2, '0');
+                    const m = String(today.getMonth() + 1).padStart(2, '0');
+                    const y = today.getFullYear();
+                    return `${d}/${m}/${y}`;
+                }
+            };
+
+            const formatDate = (date) => {
+                const d = String(date.getDate()).padStart(2, '0');
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const y = date.getFullYear();
+                return `${d}/${m}/${y}`;
+            };
+            
+            const addDays = (date, days) => {
+                const result = new Date(date);
+                result.setDate(result.getDate() + days);
+                return result;
+            };
+            
+            const addMonths = (date, months) => {
+                 const result = new Date(date);
+                 result.setMonth(result.getMonth() + months);
+                 return result;
+            };
+
+            const showMessage = (message, type = 'error', container = APP_STATE.messageContainer) => {
+                const alertClass = type === 'success' ? 'bg-green-100 border-green-400 text-green-700' 
+                                   : type === 'warning' ? 'bg-yellow-100 border-yellow-400 text-yellow-700'
+                                   : 'bg-red-100 border-red-400 text-red-700';
+                
+                container.innerHTML = `<div class="${alertClass} border px-4 py-3 rounded relative" role="alert"><span class="block sm:inline">${message}</span></div>`;
+                
+                if (container === APP_STATE.messageContainer) {
+                    setTimeout(() => { container.innerHTML = ''; }, 5000);
+                }
+            };
+
+            // --- LÓGICA DE SELECCIÓN DE LOCAL ---
+
+            /**
+             * Llena el <datalist> con los locales filtrados
+             */
+            const populateLocalSelector = () => {
+                // --- MODIFICADO ---
+                // const showOnlyDisponibles = APP_STATE.filterDisponiblesCheck.checked; // <--- ELIMINADO
+
+                // LEER TODOS LOS FILTROS NUEVOS
+                const status = APP_STATE.filterStatusSelect.value;
+                const level = APP_STATE.filterLevelSelect.value;
+                const location = APP_STATE.filterLocationSelect.value;
+                const m2Min = parseFloat(APP_STATE.filterM2Min.value) || 0;
+                const m2Max = parseFloat(APP_STATE.filterM2Max.value) || Infinity;
+                const priceMin = parseFloat(APP_STATE.filterPriceMin.value) || 0;
+                const priceMax = parseFloat(APP_STATE.filterPriceMax.value) || Infinity;
+
+                const filtered = EMBEDDED_INVENTORY.filter(local => {
+                    return (status === 'todos' || local.estatus === status) &&
+                           (level === 'todos' || local.nivel === level) &&
+                           (location === 'todos' || local.ubicacion === location) &&
+                           (local.m2 >= m2Min && local.m2 <= m2Max) &&
+                           (local.precio_lista >= priceMin && local.precio_lista <= priceMax);
+                });
+                // --- FIN MODIFICADO ---
+
+                APP_STATE.localDatalist.innerHTML = '';
+                filtered.forEach(local => {
+                    const option = document.createElement('option');
+                    option.value = local.numero_local;
+                    option.textContent = `${local.ubicacion} (${local.m2} m²) - ${formatCurrency(local.precio_lista)}`;
+                    APP_STATE.localDatalist.appendChild(option);
+                });
+            };
+
+            // --- NUEVA FUNCIÓN ---
+            /**
+             * Llena los dropdowns de Nivel y Ubicación con valores únicos
+             */
+            const populateFilterDropdowns = () => {
+                const levels = [...new Set(EMBEDDED_INVENTORY.map(item => item.nivel))];
+                const locations = [...new Set(EMBEDDED_INVENTORY.map(item => item.ubicacion))];
+
+                levels.sort().forEach(level => {
+                    const option = document.createElement('option');
+                    option.value = level;
+                    option.textContent = level;
+                    APP_STATE.filterLevelSelect.appendChild(option);
+                });
+
+                locations.sort().forEach(location => {
+                    const option = document.createElement('option');
+                    option.value = location;
+                    option.textContent = location;
+                    APP_STATE.filterLocationSelect.appendChild(option);
+                });
+            };
+            // --- FIN NUEVA FUNCIÓN ---
+
+
+            /**
+             * Inicia la cotización para el local seleccionado
+             */
+            const selectLocal = () => {
+                const localNumero = APP_STATE.localSearchInput.value.trim();
+                const local = EMBEDDED_INVENTORY.find(l => l.numero_local === localNumero);
+
+                if (!local) {
+                    showMessage('Local no encontrado. Por favor, seleccione un número de la lista.', 'error', APP_STATE.localSelectMessage);
+                    resetQuote(); // Oculta la sección de cotización si estaba visible
+                    return;
+                }
+
+                // Si el local se encuentra, limpiar mensaje de error
+                APP_STATE.localSelectMessage.innerHTML = '';
+
+                // Reiniciar formulario
+                APP_STATE.descuentoPctInput.value = 0;
+                APP_STATE.enganchePctSelect.value = 10;
+                APP_STATE.engancheDiferidoCheck.checked = false;
+                APP_STATE.mensualidadesCountSelect.value = '0';
+                APP_STATE.contraentregaCheck.checked = false;
+                APP_STATE.contraentregaMontoInput.value = 0;
+                
+                const nextMonth = addDays(new Date(), 30);
+                APP_STATE.contraentregaFechaInput.value = formatDate(nextMonth);
+
+
+                // Estado de la cotización
+                currentQuote = {
+                    local: local,
+                    descuentoPct: 0,
+                    enganchePct: 10,
+                    engancheDiferido: false,
+                    engancheParcialidadesCount: 2,
+                    mensualidadesCount: 0,
+                    contraentregaCheck: false,
+                    contraentregaMonto: 0,
+                    contraentregaFecha: APP_STATE.contraentregaFechaInput.value,
+                    // Almacenarán los datos leídos de las tablas editables
+                    engancheParcialidadesData: [], 
+                    mensualidadesData: [],
+                };
+
+                // Llenar detalles del local
+                APP_STATE.quoteLocalDetails.innerHTML = `
+                    <div><strong>Local:</strong> <span class="text-lg font-bold">${local.numero_local}</span></div>
+                    <div><strong>Nivel:</strong> ${local.nivel}</div>
+                    <div><strong>Ubicación:</strong> ${local.ubicacion}</div>
+                    <div><strong>m²:</strong> ${local.m2.toFixed(2)}</div>
+                    <div><strong>Precio Lista:</strong> ${formatCurrency(local.precio_lista)}</div>
+                    <div><strong>Estatus:</strong> <span class="pill ${'pill-' + local.estatus.replace(/ /g, '-')}">${local.estatus}</span></div>
+                `;
+
+                // Mostrar sección de cotización
+                APP_STATE.quoteSection.hidden = false;
+                
+                // Validar estatus
+                if (local.estatus !== 'disponible') {
+                    const msg = local.estatus === 'no disponible' 
+                        ? 'Este local no está disponible para cotizar (vendido/apartado).'
+                        : 'Este local es por parte del desarrollador y no se cotiza por esta vía.';
+                    showMessage(msg, 'warning', APP_STATE.localSelectMessage);
+                    // Deshabilitar formulario
+                    toggleFormDisabled(true);
+                } else {
+                    // Habilitar formulario
+                    toggleFormDisabled(false);
+                }
+
+                // Calcular y renderizar
+                calculateAndRenderQuote();
+                
+                // Scroll hacia la cotización
+                APP_STATE.quoteSection.scrollIntoView({ behavior: 'smooth' });
+            };
+            
+            /**
+             * Habilita o deshabilita todos los inputs de la cotización
+             * @param {boolean} disabled
+             */
+            const toggleFormDisabled = (disabled) => {
+                 const inputs = APP_STATE.quoteSection.querySelectorAll('input, select, button');
+                 inputs.forEach(input => {
+                    // No deshabilitar el botón de "Nueva Cotización"
+                    if (input.id !== 'reiniciar-cotizacion') {
+                        input.disabled = disabled;
+                    }
+                 });
+                 // Aplicar estilos visuales
+                 if (disabled) {
+                    APP_STATE.quoteSection.classList.add('opacity-60', 'pointer-events-none');
+                 } else {
+                    APP_STATE.quoteSection.classList.remove('opacity-60', 'pointer-events-none');
+                 }
+                 APP_STATE.resetBtn.disabled = false; // Siempre habilitado
+            };
+
+            /**
+             * Reinicia la cotización y vuelve al selector
+             */
+            const resetQuote = () => {
+                currentQuote = null;
+                APP_STATE.quoteSection.hidden = true;
+                APP_STATE.localSearchInput.value = '';
+                APP_STATE.localSelectMessage.innerHTML = '';
+                APP_STATE.quoteSummary.innerHTML = '<p class="text-gray-500">Seleccione un local para ver el resumen.</p>';
+                toggleFormDisabled(false); // Quitar opacidad
+                APP_STATE.dataLoaderSection.scrollIntoView({ behavior: 'smooth' });
+            };
+
+            // --- LÓGICA DE COTIZACIÓN ---
+
+            /**
+             * Wrapper principal que actualiza el estado, recalcula y renderiza
+             */
+            const calculateAndRenderQuote = () => {
+                if (!currentQuote) return;
+
+                // 1. Leer estado desde el DOM y actualizar currentQuote
+                updateQuoteStateFromDOM();
+
+                // 2. Ejecutar el motor de cálculo
+                const calculations = runQuoteEngine(currentQuote);
+
+                // 3. Renderizar las partes de la UI
+                renderQuoteUI(currentQuote, calculations);
+            };
+
+            /**
+             * Lee todos los inputs del DOM y actualiza el objeto currentQuote
+             */
+            const updateQuoteStateFromDOM = () => {
+                currentQuote.descuentoPct = parseFloat(APP_STATE.descuentoPctInput.value) || 0;
+                currentQuote.enganchePct = parseFloat(APP_STATE.enganchePctSelect.value) || 10;
+                currentQuote.engancheDiferido = APP_STATE.engancheDiferidoCheck.checked;
+                currentQuote.engancheParcialidadesCount = parseInt(APP_STATE.engancheParcialidadesCount.value) || 2;
+                
+                currentQuote.mensualidadesCount = parseInt(APP_STATE.mensualidadesCountSelect.value) || 0;
+                currentQuote.contraentregaCheck = APP_STATE.contraentregaCheck.checked;
+                currentQuote.contraentregaMonto = parseFloat(APP_STATE.contraentregaMontoInput.value) || 0;
+                currentQuote.contraentregaFecha = APP_STATE.contraentregaFechaInput.value || getTodayMonterrey();
+
+                // Leer datos de tablas editables
+                currentQuote.engancheParcialidadesData = readEditableTable(APP_STATE.engancheParcialidadesTableBody);
+                currentQuote.mensualidadesData = readEditableTable(APP_STATE.mensualidadesTableBody);
+            };
+
+            /**
+             * El motor de cálculo principal.
+             * @param {object} quote - El objeto currentQuote
+             * @returns {object} - Objeto con todos los valores calculados
+             */
+            const runQuoteEngine = (quote) => {
+                const p = quote.local.precio_lista;
+                
+                // 1. Precio Neto
+                const descuentoMonto = p * (quote.descuentoPct / 100);
+                const precioNeto = p - descuentoMonto;
+
+                // 2. Enganche
+                const engancheTotalMonto = precioNeto * (quote.enganchePct / 100);
+                let engancheParcialidadesCalculadas = [];
+                let totalEnganchePagado = 0;
+
+                if (quote.engancheDiferido) {
+                    // Si hay datos en la tabla, sumar. Si no, calcular.
+                    if (quote.engancheParcialidadesData.length > 0) {
+                        totalEnganchePagado = quote.engancheParcialidadesData.reduce((sum, p) => sum + p.monto, 0);
+                        engancheParcialidadesCalculadas = quote.engancheParcialidadesData; // Mantener los datos editados
+                    } else {
+                        // Primera vez: calcular y llenar
+                        const montoParcial = engancheTotalMonto / quote.engancheParcialidadesCount;
+                        for (let i = 0; i < quote.engancheParcialidadesCount; i++) {
+                            engancheParcialidadesCalculadas.push({
+                                label: `Parcialidad ${i + 1}`,
+                                fecha: formatDate(addDays(new Date(), i * 30)), // 0, 30, 60... días
+                                monto: (i === quote.engancheParcialidadesCount - 1) ? (engancheTotalMonto - (montoParcial * (quote.engancheParcialidadesCount - 1))) : montoParcial // Ajuste en el último pago
+                            });
+                        }
+                        totalEnganchePagado = engancheTotalMonto;
+                    }
+                } else {
+                    totalEnganchePagado = engancheTotalMonto; // Pago único
+                }
+
+                // 3. Resto (Mensualidades y Contraentrega)
+                const resto = precioNeto - engancheTotalMonto; // El "resto" a financiar
+                let mensualidadesCalculadas = [];
+                let totalMensualidadesPagado = 0;
+                let montoContraentregaCalculado = 0;
+                
+                const numMeses = quote.mensualidadesCount;
+                
+                if (quote.contraentregaCheck) {
+                    montoContraentregaCalculado = quote.contraentregaMonto;
+                } else if (numMeses === 0) {
+                    // Si no hay mensualidades Y no hay check de contraentrega,
+                    // todo el "resto" es contraentrega
+                    montoContraentregaCalculado = resto;
+                }
+                
+                const remanenteAMensualidades = resto - montoContraentregaCalculado;
+
+                if (numMeses > 0) {
+                    // Si hay datos en la tabla, sumar. Si no, calcular.
+                    if (quote.mensualidadesData.length > 0) {
+                        totalMensualidadesPagado = quote.mensualidadesData.reduce((sum, p) => sum + p.monto, 0);
+                        mensualidadesCalculadas = quote.mensualidadesData;
+                    } else {
+                        // Primera vez: calcular y llenar
+                        const montoMensual = remanenteAMensualidades / numMeses;
+                        for (let i = 0; i < numMeses; i++) {
+                            mensualidadesCalculadas.push({
+                                label: `Mensualidad ${i + 1}`,
+                                fecha: formatDate(addMonths(new Date(), i + 1)), // +1m, +2m...
+                                monto: (i === numMeses - 1) ? (remanenteAMensualidades - (montoMensual * (numMeses - 1))) : montoMensual // Ajuste
+                            });
+                        }
+                        totalMensualidadesPagado = remanenteAMensualidades;
+                    }
+                }
+
+                // 4. Totales
+                const totalPagado = totalEnganchePagado + totalMensualidadesPagado + montoContraentregaCalculado;
+                
+                return {
+                    precioNeto,
+                    descuentoMonto,
+                    engancheTotalMonto,
+                    engancheParcialidadesCalculadas,
+                    totalEnganchePagado,
+                    mensualidadesCalculadas,
+                    totalMensualidadesPagado,
+                    montoContraentregaCalculado,
+                    totalPagado
+                };
+            };
+            
+            /**
+             * Actualiza el DOM con los valores calculados
+             */
+            const renderQuoteUI = (quote, calcs) => {
+                // 1. Mostrar/Ocultar secciones
+                APP_STATE.engancheDiferidoOptions.hidden = !quote.engancheDiferido;
+                APP_STATE.contraentregaOptions.hidden = !quote.contraentregaCheck;
+                APP_STATE.mensualidadesOptions.hidden = (quote.mensualidadesCount === 0);
+
+                // 2. Actualizar displays principales
+                APP_STATE.precioNetoDisplay.textContent = formatCurrency(calcs.precioNeto);
+
+                // 3. Renderizar tablas editables (si es necesario)
+                
+                // Tabla de Enganche
+                if (quote.engancheDiferido) {
+                    // Solo renderizar si la tabla está vacía O cambió el # de parcialidades
+                    if (APP_STATE.engancheParcialidadesTableBody.children.length !== quote.engancheParcialidadesCount) {
+                        renderEditableTable(APP_STATE.engancheParcialidadesTableBody, calcs.engancheParcialidadesCalculadas);
+                    }
+                } else {
+                    APP_STATE.engancheParcialidadesTableBody.innerHTML = ''; // Limpiar si se desactiva
+                }
+                
+                // Tabla de Mensualidades
+                if (quote.mensualidadesCount > 0) {
+                    // Solo renderizar si la tabla está vacía O cambió el # de meses
+                    if (APP_STATE.mensualidadesTableBody.children.length !== quote.mensualidadesCount) {
+                        renderEditableTable(APP_STATE.mensualidadesTableBody, calcs.mensualidadesCalculadas);
+                    }
+                } else {
+                    APP_STATE.mensualidadesTableBody.innerHTML = ''; // Limpiar
+                }
+                
+                // 4. Renderizar Resumen
+                renderQuoteSummary(quote, calcs);
+            };
+
+            /**
+             * Renderiza una tabla editable
+             */
+            const renderEditableTable = (tbody, items) => {
+                tbody.innerHTML = '';
+                items.forEach((item) => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><label class="font-medium text-gray-700">${item.label}</label></td>
+                        <td><input type="text" value="${item.fecha}" data-type="fecha"></td>
+                        <td><input type="number" value="${item.monto.toFixed(2)}" data-type="monto"></td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            };
+
+            /**
+             * Lee los valores de una tabla editable
+             */
+            const readEditableTable = (tbody) => {
+                const data = [];
+                const rows = tbody.querySelectorAll('tr');
+                rows.forEach(row => {
+                    const label = row.querySelector('label')?.textContent || '';
+                    const fecha = row.querySelector('input[data-type="fecha"]')?.value || '';
+                    const monto = parseFloat(row.querySelector('input[data-type="monto"]')?.value) || 0;
+                    if (monto > 0) { // Solo agregar si hay monto
+                        data.push({ label, fecha, monto });
+                    }
+                });
+                return data;
+            };
+
+            /**
+             * Renderiza el resumen dinámico de la cotización
+             */
+            const renderQuoteSummary = (quote, calcs) => {
+                let html = '<div class="space-y-3">';
+                
+                // Resumen económico
+                html += `
+                    <div class="flex justify-between"><span>Precio Lista:</span> <span class="font-medium">${formatCurrency(quote.local.precio_lista)}</span></div>
+                    <div class="flex justify-between text-red-600">
+                        <span>Descuento (${quote.descuentoPct}%):</span> 
+                        <span class="font-medium">-${formatCurrency(calcs.descuentoMonto)}</span>
+                    </div>
+                    <div class="flex justify-between font-bold text-lg border-t pt-2">
+                        <span>Precio Neto:</span> 
+                        <span>${formatCurrency(calcs.precioNeto)}</span>
+                    </div>
+                `;
+
+                // Resumen de Pagos
+                html += '<div class="border-t pt-3 mt-3 space-y-2">';
+                html += '<h4 class="font-semibold">Calendario de Pagos:</h4>';
+
+                // Enganche
+                if (quote.engancheDiferido) {
+                    html += `<div class="font-medium">A. Enganche Total: ${formatCurrency(calcs.engancheTotalMonto)}</div>`;
+                    html += '<ul class="list-disc list-inside pl-2 text-gray-600">';
+                    const engancheData = readEditableTable(APP_STATE.engancheParcialidadesTableBody);
+                    engancheData.forEach(p => {
+                        html += `<li>${p.label} (${p.fecha}): ${formatCurrency(p.monto)}</li>`;
+                    });
+                    html += `<li><strong>Subtotal Enganche: ${formatCurrency(calcs.totalEnganchePagado)}</strong></li>`;
+                    html += '</ul>';
+                } else {
+                    html += `<div class="flex justify-between"><span>A. Enganche (${quote.enganchePct}%):</span> <span class="font-medium">${formatCurrency(calcs.totalEnganchePagado)}</span></div>`;
+                }
+
+                // Mensualidades
+                if (quote.mensualidadesCount > 0) {
+                    html += `<div class="font-medium pt-2">B. Mensualidades (${quote.mensualidadesCount}):</div>`;
+                    html += '<ul class="list-disc list-inside pl-2 text-gray-600">';
+                    const pagosData = readEditableTable(APP_STATE.mensualidadesTableBody);
+                    pagosData.forEach(p => {
+                        html += `<li>${p.label} (${p.fecha}): ${formatCurrency(p.monto)}</li>`;
+                    });
+                    html += `<li><strong>Subtotal Mensualidades: ${formatCurrency(calcs.totalMensualidadesPagado)}</strong></li>`;
+                    html += '</ul>';
+                }
+
+                // Contraentrega
+                const fechaCE = quote.contraentregaCheck ? quote.contraentregaFecha : formatDate(addMonths(new Date(), quote.mensualidadesCount + 1));
+                html += `
+                    <div class="flex justify-between pt-2">
+                        <span>C. Pago ${quote.mensualidadesCount > 0 ? 'a Contraentrega' : 'a Liquidar'}:</span> 
+                        <span class="font-medium">${formatCurrency(calcs.montoContraentregaCalculado)}</span>
+                    </div>
+                    <div class="text-xs text-gray-500 pl-2">(Fecha: ${fechaCE})</div>`;
+                
+                html += '</div>';
+
+                // Verificación
+                const diff = calcs.precioNeto - calcs.totalPagado;
+                const isOK = Math.abs(diff) < 0.01; // Tolerancia de centavos
+                const sumClass = isOK ? 'text-green-600' : 'text-red-600';
+
+                html += `
+                    <div class="border-t pt-3 mt-3 space-y-2">
+                        <div class="flex justify-between font-bold text-lg">
+                            <span>Total Pagado:</span>
+                            <span class="${sumClass}">${formatCurrency(calcs.totalPagado)}</span>
+                        </div>
+                        <div class="flex justify-between text-xs ${sumClass}">
+                            <span>Verificación vs Neto:</span>
+                            <span>${isOK ? 'OK' : 'Descuadre: ' + formatCurrency(diff)}</span>
+                        </div>
+                    </div>
+                `;
+
+                html += '</div>';
+                APP_STATE.quoteSummary.innerHTML = html;
+            };
+
+            // --- LÓGICA DE PDF (jsPDF) ---
+            
+            const generatePDF = () => {
+                if (!currentQuote) {
+                    showMessage('Debe seleccionar y calcular una cotización primero.', 'error');
+                    return;
+                }
+                if (currentQuote.local.estatus !== 'disponible') {
+                    showMessage('No se puede generar PDF de un local no disponible.', 'error');
+                    return;
+                }
+
+                // Recalcular
+                calculateAndRenderQuote();
+                
+                // Obtener datos finales
+                const { local } = currentQuote;
+                const calcs = runQuoteEngine(currentQuote); // Obtener los cálculos finales
+                const asesor = APP_STATE.asesorNameInput.value || 'N/A';
+                const cliente = APP_STATE.clientNameInput.value || 'N/A';
+                const fecha = APP_STATE.quoteDateInput.value || getTodayMonterrey();
+
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                const margin = 14;
+                let cursorY = 20;
+
+                // Encabezado
+                doc.setFontSize(22);
+                doc.setFont("helvetica", "bold");
+                doc.text("Plaza Boca Negra", margin, cursorY);
+                cursorY += 10;
+                
+                doc.setFontSize(11);
+                doc.setFont("helvetica", "normal");
+                doc.text(`Asesor: ${asesor}`, margin, cursorY);
+                doc.text(`Cliente: ${cliente}`, doc.internal.pageSize.width - margin, cursorY, { align: 'right' });
+                cursorY += 6;
+                doc.text(`Fecha: ${fecha}`, margin, cursorY);
+                doc.text(`NÚMERO DE LOCAL: ${local.numero_local}`, doc.internal.pageSize.width - margin, cursorY, { align: 'right' });
+                cursorY += 10;
+
+                // Detalles del Local
+                doc.autoTable({
+                    startY: cursorY,
+                    head: [['Detalle del Local', 'Valor']],
+                    body: [
+                        ['Local', local.numero_local],
+                        ['Nivel', local.nivel],
+                        ['Ubicación', local.ubicacion],
+                        ['Metros Cuadrados', `${local.m2.toFixed(2)} m²`],
+                    ],
+                    theme: 'grid',
+                    headStyles: { fillColor: [22, 78, 99] }
+                });
+                cursorY = doc.autoTable.previous.finalY + 10;
+
+                // Desglose Económico
+                doc.autoTable({
+                    startY: cursorY,
+                    head: [['Concepto', 'Monto']],
+                    body: [
+                        ['Precio de Lista', formatCurrency(local.precio_lista)],
+                        [`Descuento (${currentQuote.descuentoPct}%)`, `-${formatCurrency(calcs.descuentoMonto)}`],
+                    ],
+                    foot: [
+                        [{ content: 'Precio Neto', styles: { fontStyle: 'bold' } }, { content: formatCurrency(calcs.precioNeto), styles: { fontStyle: 'bold' } }]
+                    ],
+                    theme: 'grid',
+                    headStyles: { fillColor: [22, 78, 99] },
+                    footStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] }
+                });
+                cursorY = doc.autoTable.previous.finalY + 10;
+
+                // Calendario de Pagos
+                const scheduleBody = [];
+
+                if (currentQuote.engancheDiferido) {
+                    const engancheData = readEditableTable(APP_STATE.engancheParcialidadesTableBody);
+                    engancheData.forEach((p, i) => {
+                        scheduleBody.push([i === 0 ? 'Enganche (Parcialidades)' : '', p.label, p.fecha, formatCurrency(p.monto)]);
+                    });
+                } else {
+                    scheduleBody.push(['Enganche', `Pago único (${currentQuote.enganchePct}%)`, fecha, formatCurrency(calcs.totalEnganchePagado)]);
+                }
+
+                if (currentQuote.mensualidadesCount > 0) {
+                     const pagosData = readEditableTable(APP_STATE.mensualidadesTableBody);
+                     pagosData.forEach((p, i) => {
+                        scheduleBody.push([i === 0 ? 'Mensualidades' : '', p.label, p.fecha, formatCurrency(p.monto)]);
+                    });
+                }
+                
+                const fechaCE = currentQuote.contraentregaCheck ? currentQuote.contraentregaFecha : formatDate(addMonths(new Date(), currentQuote.mensualidadesCount + 1));
+                scheduleBody.push([
+                    { content: 'Pago Final', styles: { fontStyle: 'bold' } }, 
+                    currentQuote.mensualidadesCount > 0 ? 'Pago a Contraentrega' : 'Pago a Liquidar',
+                    fechaCE, 
+                    { content: formatCurrency(calcs.montoContraentregaCalculado), styles: { fontStyle: 'bold' } }
+                ]);
+
+                doc.autoTable({
+                    startY: cursorY,
+                    head: [['Tipo', 'Concepto', 'Fecha', 'Monto']],
+                    body: scheduleBody,
+                    foot: [
+                        [{ content: 'Total Pagado', styles: { fontStyle: 'bold', halign: 'right' }, colSpan: 3 }, { content: formatCurrency(calcs.totalPagado), styles: { fontStyle: 'bold' } }]
+                    ],
+                    theme: 'grid',
+                    headStyles: { fillColor: [22, 78, 99] },
+                    footStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0] }
+                });
+                cursorY = doc.autoTable.previous.finalY;
+
+                // Verificación
+                const diff = calcs.precioNeto - calcs.totalPagado;
+                const isOK = Math.abs(diff) < 0.01;
+                doc.setFontSize(9);
+                doc.setTextColor(isOK ? 0 : 255, 0, 0);
+                doc.text(`Verificación (Total Pagos vs Precio Neto): ${isOK ? 'OK' : 'Descuadre: ' + formatCurrency(diff)}`, margin, cursorY + 8);
+                doc.setTextColor(0, 0, 0);
+
+                // Pie de página
+                const pageHeight = doc.internal.pageSize.height;
+                doc.setFontSize(8);
+                doc.setTextColor(100, 100, 100);
+                doc.text("Cotización informativa, sujeta a disponibilidad y cambios sin previo aviso.", margin, pageHeight - 10);
+                
+                // Guardar
+                const cleanCliente = cliente.replace(/[^a-zA-Z0-9]/g, '_') || 'Cliente';
+                const filename = `Cotizacion_BocaNegra_Local-${local.numero_local}_${cleanCliente}_${fecha.replace(/\//g, '-')}.pdf`;
+                doc.save(filename);
+            };
+
+            // --- INICIALIZACIÓN Y EVENT LISTENERS ---
+
+            const init = () => {
+                // Setear fecha por defecto
+                APP_STATE.quoteDateInput.value = getTodayMonterrey();
+                
+                // --- MODIFICADO ---
+                // Cargar selector de locales
+                populateFilterDropdowns(); // <-- NUEVO: Llena Nivel y Ubicación
+                populateLocalSelector(); // <-- Llama la primera vez para llenar la lista
+                
+                // APP_STATE.filterDisponiblesCheck.addEventListener('change', populateLocalSelector); // <-- ELIMINADO
+                
+                // NUEVOS LISTENERS PARA FILTROS
+                const filtersToWatch = [
+                    APP_STATE.filterStatusSelect,
+                    APP_STATE.filterLevelSelect,
+                    APP_STATE.filterLocationSelect,
+                    APP_STATE.filterM2Min,
+                    APP_STATE.filterM2Max,
+                    APP_STATE.filterPriceMin,
+                    APP_STATE.filterPriceMax
+                ];
+                filtersToWatch.forEach(input => {
+                    // Usar 'change' para selects y 'input' para texto/numero para respuesta instantánea
+                    const eventType = input.tagName === 'SELECT' ? 'change' : 'input'; 
+                    input.addEventListener(eventType, populateLocalSelector);
+                });
+                // --- FIN MODIFICADO ---
+                
+                APP_STATE.selectLocalBtn.addEventListener('click', selectLocal);
+                APP_STATE.localSearchInput.addEventListener('change', () => {
+                    // Pre-validar al salir del input
+                    const local = EMBEDDED_INVENTORY.find(l => l.numero_local === APP_STATE.localSearchInput.value.trim());
+                    if (!local) {
+                        APP_STATE.localSelectMessage.innerHTML = '';
+                    }
+                });
+                
+                // Listeners de acciones de cotización
+                APP_STATE.resetBtn.addEventListener('click', resetQuote);
+                APP_STATE.downloadPdfBtn.addEventListener('click', generatePDF);
+
+                // Listeners de inputs de cotización (todos recalculan)
+                const inputsToWatch = [
+                    APP_STATE.descuentoPctInput,
+                    APP_STATE.enganchePctSelect,
+                    APP_STATE.engancheDiferidoCheck,
+                    APP_STATE.engancheParcialidadesCount,
+                    APP_STATE.mensualidadesCountSelect,
+                    APP_STATE.contraentregaCheck,
+                    APP_STATE.contraentregaMontoInput,
+                    APP_STATE.contraentregaFechaInput,
+                ];
+                
+                inputsToWatch.forEach(input => {
+                    const eventType = input.tagName === 'SELECT' || input.type === 'checkbox' ? 'change' : 'input';
+                    input.addEventListener(eventType, calculateAndRenderQuote);
+                });
+
+                // Listeners para tablas editables (delegación)
+                APP_STATE.engancheParcialidadesTableBody.addEventListener('input', calculateAndRenderQuote);
+                APP_STATE.mensualidadesTableBody.addEventListener('input', calculateAndRenderQuote);
+            };
+
+            init();
+        });
+    </script>
+
+</body>
+</html>
+
+
